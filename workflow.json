@@ -1,0 +1,38 @@
+{
+  "name": "HA KPI Sync",
+  "nodes": [
+    {
+      "id": "node-schedule",
+      "name": "Every Evening 20:30",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [240, 300],
+      "parameters": {
+        "rule": {
+          "interval": [
+            { "field": "cronExpression", "expression": "30 20 * * *" }
+          ]
+        }
+      }
+    },
+    {
+      "id": "node-code",
+      "name": "Parse Scorecard and Push to HA",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [460, 300],
+      "parameters": {
+        "jsCode": "const fs = require('fs');\nconst https = require('https');\n\n// --- Config from environment variables ---\nconst filePath = process.env.VAULT_SCORECARD_PATH;\nconst haHost = process.env.HA_HOST;\nconst haToken = process.env.HA_TOKEN;\n\nif (!filePath) throw new Error('VAULT_SCORECARD_PATH env var is not set');\nif (!haHost) throw new Error('HA_HOST env var is not set');\nif (!haToken) throw new Error('HA_TOKEN env var is not set');\n\n// --- Read file ---\nif (!fs.existsSync(filePath)) {\n  throw new Error(`Scorecard file not found at path: ${filePath}`);\n}\nconst raw = fs.readFileSync(filePath, 'utf8');\n\n// --- Parse markdown table ---\nconst lines = raw.split('\\n');\nconst tableLines = lines.filter(l => l.trim().startsWith('|'));\n// Skip header row (index 0) and separator row (contains ---)\nconst dataRows = tableLines.filter((l, i) => i > 0 && !l.includes('---'));\n\nif (dataRows.length === 0) {\n  throw new Error('No data rows found in scorecard table');\n}\n\nfunction parsePercent(cell) {\n  const trimmed = cell.trim().replace('%', '');\n  const num = parseFloat(trimmed);\n  if (isNaN(num)) throw new Error(`Cannot parse percentage value: \"${cell}\"`);\n  return num;\n}\n\n// Parse each row into { week, execution, g1, g2, g3 }\nconst rows = dataRows.map(line => {\n  const cells = line.split('|').map(c => c.trim()).filter((c, i) => i > 0 && i < 6);\n  // cells[0]=Week, cells[1]=Execution, cells[2]=G1, cells[3]=G2, cells[4]=G3\n  return {\n    week: parseInt(cells[0], 10),\n    execution: parsePercent(cells[1]),\n    g1: parsePercent(cells[2]),\n    g2: parsePercent(cells[3]),\n    g3: parsePercent(cells[4]),\n  };\n});\n\n// Sort by week descending to find latest; take first as current week\nrows.sort((a, b) => b.week - a.week);\nconst current = rows[0];\n\nfunction avg(arr) {\n  return Math.round(arr.reduce((s, v) => s + v, 0) / arr.length * 10) / 10;\n}\n\nconst values = {\n  execution_this_week:   current.execution,\n  execution_cumulative:  avg(rows.map(r => r.execution)),\n  g1_this_week:          current.g1,\n  g1_cumulative:         avg(rows.map(r => r.g1)),\n  g2_this_week:          current.g2,\n  g2_cumulative:         avg(rows.map(r => r.g2)),\n  g3_this_week:          current.g3,\n  g3_cumulative:         avg(rows.map(r => r.g3)),\n};\n\n// --- Push to HA ---\nfunction postToHA(helperName, value) {\n  return new Promise((resolve, reject) => {\n    const body = JSON.stringify({ state: value });\n    const options = {\n      hostname: haHost,\n      port: 8123,\n      path: `/api/states/input_number.${helperName}`,\n      method: 'POST',\n      headers: {\n        'Authorization': `Bearer ${haToken}`,\n        'Content-Type': 'application/json',\n        'Content-Length': Buffer.byteLength(body),\n      },\n    };\n    const req = https.request(options, res => {\n      let data = '';\n      res.on('data', chunk => { data += chunk; });\n      res.on('end', () => {\n        if (res.statusCode >= 200 && res.statusCode < 300) {\n          resolve({ helper: helperName, value, status: res.statusCode });\n        } else {\n          reject(new Error(`HA returned ${res.statusCode} for ${helperName}: ${data}`));\n        }\n      });\n    });\n    req.on('error', reject);\n    req.write(body);\n    req.end();\n  });\n}\n\nconst pushResults = await Promise.all(\n  Object.entries(values).map(([name, val]) => postToHA(name, val))\n);\n\nconsole.log('Pushed to HA:', JSON.stringify(values, null, 2));\n\nreturn [{ json: { pushed: values, results: pushResults, week: current.week } }];"
+      }
+    }
+  ],
+  "connections": {
+    "Every Evening 20:30": {
+      "main": [
+        [{ "node": "Parse Scorecard and Push to HA", "type": "main", "index": 0 }]
+      ]
+    }
+  },
+  "settings": { "executionOrder": "v1" },
+  "meta": { "instanceId": "" }
+}
