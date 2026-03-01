@@ -19,7 +19,11 @@ One phase delivers the complete n8n workflow: read the Obsidian scorecard, parse
   2. After the workflow runs, all 8 HA input_number helpers show values matching the scorecard (current week + cumulative averages)
   3. If the scorecard file is missing, the workflow execution shows a descriptive error — not a silent failure
   4. The n8n execution log shows all 8 pushed values, and no HA IP, token, or vault path appears hardcoded in the workflow JSON
-**Plans**: TBD
+**Plans**: 2 plans
+
+Plans:
+- [ ] 01-01-PLAN.md — Write workflow.json (schedule trigger + code node with parse + HA push)
+- [ ] 01-02-PLAN.md — Human verification: import, test run, confirm HA helper values
 
 ## Progress
 
@@ -28,4 +32,4 @@ Phases execute in numeric order: 1
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 1. Complete Workflow | 0/? | Not started | - |
+| 1. Complete Workflow | 0/2 | Not started | - |
