@@ -1,0 +1,48 @@
+# HA KPI Sync — Lovelace Dashboard Cards
+# Requires: mushroom-template-card (HACS)
+# Place these cards in a grid on your dashboard.
+#
+# Green = at or above target (85%), Red = below target.
+# Primary (large) = current week. Secondary (small) = cumulative average.
+#
+# Change the icon or name values to match your actual goal labels.
+
+type: grid
+columns: 4
+square: false
+cards:
+  - type: custom:mushroom-template-card
+    primary: "{{ states('input_number.execution_this_week') | float | round(1) }}%"
+    secondary: "Cum: {{ states('input_number.execution_cumulative') | float | round(1) }}%"
+    icon: mdi:run-fast
+    icon_color: >
+      {{ 'green' if states('input_number.execution_this_week') | float >= 85 else 'red' }}
+    tap_action:
+      action: none
+
+  - type: custom:mushroom-template-card
+    primary: "{{ states('input_number.g1_this_week') | float | round(1) }}%"
+    secondary: "Cum: {{ states('input_number.g1_cumulative') | float | round(1) }}%"
+    icon: mdi:numeric-1-circle
+    icon_color: >
+      {{ 'green' if states('input_number.g1_this_week') | float >= 85 else 'red' }}
+    tap_action:
+      action: none
+
+  - type: custom:mushroom-template-card
+    primary: "{{ states('input_number.g2_this_week') | float | round(1) }}%"
+    secondary: "Cum: {{ states('input_number.g2_cumulative') | float | round(1) }}%"
+    icon: mdi:numeric-2-circle
+    icon_color: >
+      {{ 'green' if states('input_number.g2_this_week') | float >= 85 else 'red' }}
+    tap_action:
+      action: none
+
+  - type: custom:mushroom-template-card
+    primary: "{{ states('input_number.g3_this_week') | float | round(1) }}%"
+    secondary: "Cum: {{ states('input_number.g3_cumulative') | float | round(1) }}%"
+    icon: mdi:numeric-3-circle
+    icon_color: >
+      {{ 'green' if states('input_number.g3_this_week') | float >= 85 else 'red' }}
+    tap_action:
+      action: none

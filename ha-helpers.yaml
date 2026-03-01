@@ -1,0 +1,60 @@
+# Home Assistant input_number helpers for HA KPI Sync
+# Add this to your configuration.yaml (under the input_number: key)
+# or create each helper manually via Settings > Devices & Services > Helpers
+
+input_number:
+  execution_this_week:
+    name: Execution This Week
+    min: 0
+    max: 100
+    step: 0.1
+    unit_of_measurement: "%"
+
+  execution_cumulative:
+    name: Execution Cumulative
+    min: 0
+    max: 100
+    step: 0.1
+    unit_of_measurement: "%"
+
+  g1_this_week:
+    name: G1 This Week
+    min: 0
+    max: 100
+    step: 0.1
+    unit_of_measurement: "%"
+
+  g1_cumulative:
+    name: G1 Cumulative
+    min: 0
+    max: 100
+    step: 0.1
+    unit_of_measurement: "%"
+
+  g2_this_week:
+    name: G2 This Week
+    min: 0
+    max: 100
+    step: 0.1
+    unit_of_measurement: "%"
+
+  g2_cumulative:
+    name: G2 Cumulative
+    min: 0
+    max: 100
+    step: 0.1
+    unit_of_measurement: "%"
+
+  g3_this_week:
+    name: G3 This Week
+    min: 0
+    max: 100
+    step: 0.1
+    unit_of_measurement: "%"
+
+  g3_cumulative:
+    name: G3 Cumulative
+    min: 0
+    max: 100
+    step: 0.1
+    unit_of_measurement: "%"
