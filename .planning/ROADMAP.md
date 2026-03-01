@@ -22,7 +22,7 @@ One phase delivers the complete n8n workflow: read the Obsidian scorecard, parse
 **Plans**: 2 plans
 
 Plans:
-- [ ] 01-01-PLAN.md — Write workflow.json (schedule trigger + code node with parse + HA push)
+- [x] 01-01-PLAN.md — Write workflow.json (schedule trigger + code node with parse + HA push)
 - [ ] 01-02-PLAN.md — Human verification: import, test run, confirm HA helper values
 
 ## Progress
@@ -32,4 +32,4 @@ Phases execute in numeric order: 1
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 1. Complete Workflow | 0/2 | Not started | - |
+| 1. Complete Workflow | 1/2 | In Progress | - |
