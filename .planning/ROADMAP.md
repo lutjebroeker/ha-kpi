@@ -6,7 +6,7 @@ One phase delivers the complete n8n workflow: read the Obsidian scorecard, parse
 
 ## Phases
 
-- [ ] **Phase 1: Complete Workflow** - End-to-end n8n automation that reads, parses, and pushes KPI scores to Home Assistant nightly
+- [x] **Phase 1: Complete Workflow** - End-to-end n8n automation that reads, parses, and pushes KPI scores to Home Assistant nightly (completed 2026-03-01)
 
 ## Phase Details
 
@@ -32,4 +32,4 @@ Phases execute in numeric order: 1
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 1. Complete Workflow | 1/2 | In Progress | - |
+| 1. Complete Workflow | 1/2 | Complete    | 2026-03-01 |
