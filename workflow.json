@@ -2,11 +2,11 @@
   "name": "HA KPI Sync",
   "nodes": [
     {
-      "id": "node-schedule",
+      "id": "kpi-schedule",
       "name": "Every Evening 20:30",
       "type": "n8n-nodes-base.scheduleTrigger",
-      "typeVersion": 1.2,
-      "position": [240, 300],
+      "typeVersion": 1.3,
+      "position": [-400, 0],
       "parameters": {
         "rule": {
           "interval": [
@@ -16,21 +16,104 @@
       }
     },
     {
-      "id": "node-code",
+      "id": "kpi-config",
+      "name": "Config",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [-144, 0],
+      "parameters": {
+        "jsCode": "// ⚙️ Vul hier je waarden in\nreturn [{\n  json: {\n    obsidianBaseUrl: 'http://192.168.1.158:27123',\n    obsidianApiKey: 'JOUW_OBSIDIAN_API_KEY',\n    haHost: 'JOUW_HA_IP',\n    haToken: 'JOUW_HA_TOKEN'\n  }\n}];"
+      },
+      "notes": "⚙️ Vul obsidianApiKey, haHost en haToken in. haHost zonder http:// en zonder poort."
+    },
+    {
+      "id": "kpi-read-metadata",
+      "name": "Read Metadata",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [112, 0],
+      "parameters": {
+        "url": "={{ $json.obsidianBaseUrl + '/vault/02.%2012%20Week%20Year/00.%20Current%20Cycle%20Metadata.md' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "Authorization", "value": "={{ 'Bearer ' + $json.obsidianApiKey }}" },
+            { "name": "Accept", "value": "text/markdown" }
+          ]
+        },
+        "options": {
+          "allowUnauthorizedCerts": true,
+          "response": {
+            "response": {
+              "responseFormat": "text",
+              "outputPropertyName": "content"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "kpi-parse-path",
+      "name": "Parse Cycle Path",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [352, 0],
+      "parameters": {
+        "jsCode": "const metadata = $input.first().json.content;\nconst config = $('Config').first().json;\n\nconst cycleFileMatch = metadata.match(/cycle_file:\\s*(.+)/);\nconst cycleFile = cycleFileMatch ? cycleFileMatch[1].trim() : null;\nif (!cycleFile) throw new Error('cycle_file niet gevonden in metadata');\n\nconst cyclePath = '02. 12 Week Year/' + cycleFile;\n\nreturn [{ json: { ...config, cyclePath } }];"
+      }
+    },
+    {
+      "id": "kpi-read-cycle",
+      "name": "Read Cycle File",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [608, 0],
+      "parameters": {
+        "url": "={{ $('Config').first().json.obsidianBaseUrl + '/vault/' + $json.cyclePath.split('/').map(s => encodeURIComponent(s)).join('/') }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "Authorization", "value": "={{ 'Bearer ' + $('Config').first().json.obsidianApiKey }}" },
+            { "name": "Accept", "value": "text/markdown" }
+          ]
+        },
+        "options": {
+          "allowUnauthorizedCerts": true,
+          "response": {
+            "response": {
+              "responseFormat": "text",
+              "outputPropertyName": "content"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "kpi-parse-push",
       "name": "Parse Scorecard and Push to HA",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [460, 300],
+      "position": [864, 0],
       "parameters": {
-        "jsCode": "const fs = require('fs');\nconst https = require('https');\n\n// --- Config from environment variables ---\nconst filePath = process.env.VAULT_SCORECARD_PATH;\nconst haHost = process.env.HA_HOST;\nconst haToken = process.env.HA_TOKEN;\n\nif (!filePath) throw new Error('VAULT_SCORECARD_PATH env var is not set');\nif (!haHost) throw new Error('HA_HOST env var is not set');\nif (!haToken) throw new Error('HA_TOKEN env var is not set');\n\n// --- Read file ---\nif (!fs.existsSync(filePath)) {\n  throw new Error(`Scorecard file not found at path: ${filePath}`);\n}\nconst raw = fs.readFileSync(filePath, 'utf8');\n\n// --- Parse markdown table ---\nconst lines = raw.split('\\n');\nconst tableLines = lines.filter(l => l.trim().startsWith('|'));\n// Skip header row (index 0) and separator row (contains ---)\nconst dataRows = tableLines.filter((l, i) => i > 0 && !l.includes('---'));\n\nif (dataRows.length === 0) {\n  throw new Error('No data rows found in scorecard table');\n}\n\nfunction parsePercent(cell) {\n  const trimmed = cell.trim().replace('%', '');\n  const num = parseFloat(trimmed);\n  if (isNaN(num)) throw new Error(`Cannot parse percentage value: \"${cell}\"`);\n  return num;\n}\n\n// Parse each row into { week, execution, g1, g2, g3 }\nconst rows = dataRows.map(line => {\n  const cells = line.split('|').map(c => c.trim()).filter((c, i) => i > 0 && i < 6);\n  // cells[0]=Week, cells[1]=Execution, cells[2]=G1, cells[3]=G2, cells[4]=G3\n  return {\n    week: parseInt(cells[0], 10),\n    execution: parsePercent(cells[1]),\n    g1: parsePercent(cells[2]),\n    g2: parsePercent(cells[3]),\n    g3: parsePercent(cells[4]),\n  };\n});\n\n// Sort by week descending to find latest; take first as current week\nrows.sort((a, b) => b.week - a.week);\nconst current = rows[0];\n\nfunction avg(arr) {\n  return Math.round(arr.reduce((s, v) => s + v, 0) / arr.length * 10) / 10;\n}\n\nconst values = {\n  execution_this_week:   current.execution,\n  execution_cumulative:  avg(rows.map(r => r.execution)),\n  g1_this_week:          current.g1,\n  g1_cumulative:         avg(rows.map(r => r.g1)),\n  g2_this_week:          current.g2,\n  g2_cumulative:         avg(rows.map(r => r.g2)),\n  g3_this_week:          current.g3,\n  g3_cumulative:         avg(rows.map(r => r.g3)),\n};\n\n// --- Push to HA ---\nfunction postToHA(helperName, value) {\n  return new Promise((resolve, reject) => {\n    const body = JSON.stringify({ state: value });\n    const options = {\n      hostname: haHost,\n      port: 8123,\n      path: `/api/states/input_number.${helperName}`,\n      method: 'POST',\n      headers: {\n        'Authorization': `Bearer ${haToken}`,\n        'Content-Type': 'application/json',\n        'Content-Length': Buffer.byteLength(body),\n      },\n    };\n    const req = https.request(options, res => {\n      let data = '';\n      res.on('data', chunk => { data += chunk; });\n      res.on('end', () => {\n        if (res.statusCode >= 200 && res.statusCode < 300) {\n          resolve({ helper: helperName, value, status: res.statusCode });\n        } else {\n          reject(new Error(`HA returned ${res.statusCode} for ${helperName}: ${data}`));\n        }\n      });\n    });\n    req.on('error', reject);\n    req.write(body);\n    req.end();\n  });\n}\n\nconst pushResults = await Promise.all(\n  Object.entries(values).map(([name, val]) => postToHA(name, val))\n);\n\nconsole.log('Pushed to HA:', JSON.stringify(values, null, 2));\n\nreturn [{ json: { pushed: values, results: pushResults, week: current.week } }];"
+        "jsCode": "const content = $input.first().json.content;\nconst config = $('Config').first().json;\n\nif (!content) throw new Error('Cycle file is leeg of niet gevonden');\n\n// Zoek de scorecard tabel\nconst lines = content.split('\\n');\nconst tableLines = lines.filter(l => l.trim().startsWith('|'));\nconst dataRows = tableLines.filter((l, i) => i > 0 && !l.includes('---'));\n\nif (dataRows.length === 0) throw new Error('Geen data rijen gevonden in scorecard tabel');\n\nfunction parsePercent(cell) {\n  const num = parseFloat(cell.trim().replace('%', ''));\n  if (isNaN(num)) throw new Error('Kan percentage niet parsen: \"' + cell + '\"');\n  return num;\n}\n\nconst rows = dataRows.map(line => {\n  const cells = line.split('|').map(c => c.trim()).filter((c, i) => i > 0 && i < 6);\n  return {\n    week: parseInt(cells[0], 10),\n    execution: parsePercent(cells[1]),\n    g1: parsePercent(cells[2]),\n    g2: parsePercent(cells[3]),\n    g3: parsePercent(cells[4])\n  };\n});\n\nrows.sort((a, b) => b.week - a.week);\nconst current = rows[0];\n\nfunction avg(arr) {\n  return Math.round(arr.reduce((s, v) => s + v, 0) / arr.length * 10) / 10;\n}\n\nconst values = {\n  execution_this_week: current.execution,\n  execution_cumulative: avg(rows.map(r => r.execution)),\n  g1_this_week: current.g1,\n  g1_cumulative: avg(rows.map(r => r.g1)),\n  g2_this_week: current.g2,\n  g2_cumulative: avg(rows.map(r => r.g2)),\n  g3_this_week: current.g3,\n  g3_cumulative: avg(rows.map(r => r.g3))\n};\n\n// Push naar HA\nconst haBase = 'http://' + config.haHost + ':8123';\nconst headers = {\n  'Authorization': 'Bearer ' + config.haToken,\n  'Content-Type': 'application/json'\n};\n\nfor (const [name, value] of Object.entries(values)) {\n  await this.helpers.httpRequest({\n    method: 'POST',\n    url: haBase + '/api/states/input_number.' + name,\n    headers,\n    body: JSON.stringify({ state: value }),\n    skipSslCertificateValidation: true\n  });\n}\n\nconsole.log('Pushed to HA:', JSON.stringify(values, null, 2));\n\nreturn [{ json: { pushed: values, week: current.week } }];"
       }
     }
   ],
   "connections": {
     "Every Evening 20:30": {
-      "main": [
-        [{ "node": "Parse Scorecard and Push to HA", "type": "main", "index": 0 }]
-      ]
+      "main": [[{ "node": "Config", "type": "main", "index": 0 }]]
+    },
+    "Config": {
+      "main": [[{ "node": "Read Metadata", "type": "main", "index": 0 }]]
+    },
+    "Read Metadata": {
+      "main": [[{ "node": "Parse Cycle Path", "type": "main", "index": 0 }]]
+    },
+    "Parse Cycle Path": {
+      "main": [[{ "node": "Read Cycle File", "type": "main", "index": 0 }]]
+    },
+    "Read Cycle File": {
+      "main": [[{ "node": "Parse Scorecard and Push to HA", "type": "main", "index": 0 }]]
     }
   },
   "settings": { "executionOrder": "v1" },
